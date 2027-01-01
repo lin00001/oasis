@@ -50,7 +50,22 @@ function mergeDeltaIntoMachine(m: MachineLike, d: TelemetryDeltaItem): MachineLi
     offline_since: null,
     offline_reason: '',
   };
-  if (d.system !== undefined) nextStatus.system = d.system;
+  if (d.system !== undefined) {
+    const prevSys = prevStatus.system as Record<string, unknown> | undefined;
+    const nextSys = d.system as Record<string, unknown> | null;
+    if (
+      nextSys &&
+      typeof nextSys === 'object' &&
+      nextSys.cpu_temp_c == null &&
+      prevSys &&
+      typeof prevSys === 'object' &&
+      prevSys.cpu_temp_c != null
+    ) {
+      nextStatus.system = { ...nextSys, cpu_temp_c: prevSys.cpu_temp_c };
+    } else {
+      nextStatus.system = d.system;
+    }
+  }
   if (d.mining !== undefined) nextStatus.mining = d.mining;
   if (d.system_observed_at) nextStatus.system_observed_at = d.system_observed_at;
   if (d.mining_observed_at) nextStatus.mining_observed_at = d.mining_observed_at;

@@ -81,7 +81,6 @@ func (s *Supervisor) ApplyDeployment(ctx context.Context, payload ApplyPayload) 
 
 	// Validate conflicts strictly across the TARGET deployment set (never old instances being replaced).
 	seenPorts := make(map[int]string)
-	hiveOwner := ""
 	targetSet := make(map[string]struct{}, len(payload.Tasks))
 	for _, t := range payload.Tasks {
 		if !isValidInstanceName(t.Instance) {
@@ -104,12 +103,8 @@ func (s *Supervisor) ApplyDeployment(ctx context.Context, payload ApplyPayload) 
 			}
 			seenPorts[t.APIPort] = t.Instance
 		}
-		if t.Adapter == "hive-custom" {
-			if hiveOwner != "" {
-				return fmt.Errorf("hive-custom conflict between %q and %q", hiveOwner, t.Instance)
-			}
-			hiveOwner = t.Instance
-		}
+		// Multiple hive-custom instances are supported: each instance has its own
+		// instance dir, run dir, and mount namespace, so they do not conflict.
 	}
 
 	// Stop instances removed from the target deployment set.

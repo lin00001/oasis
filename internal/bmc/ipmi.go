@@ -224,6 +224,12 @@ func CollectIPMI(ctx context.Context, cfg Config) (TelemetryResult, error) {
 		return TelemetryResult{}, fmt.Errorf("ipmi collect failed: %v", errs)
 	}
 
+	// Prefer PMBus power reading whenever available — some BMCs return wildly
+	// wrong DCMI readings (e.g. 2568 W) or 0 W / unsupported DCMI while PMBPower*
+	// reports the real PSU power (e.g. 528 W on ASUSTeK KNPP-D32-R).
+	if pm := pmbusPowerReading(sensors); pm != nil {
+		watts = pm
+	}
 	if watts != nil {
 		sensors = append(sensors, SensorReading{
 			Name:    "DCMI Power",
@@ -311,4 +317,18 @@ func RunIPMIPower(ctx context.Context, cfg Config, action string) (string, error
 		return "", fmt.Errorf("unsupported IPMI power action %q", action)
 	}
 	return RunIPMICommand(ctx, cfg, "chassis", "power", action)
+}
+
+// pmbusPowerReading returns the first PMBus power reading (watts) from the sensor list.
+func pmbusPowerReading(sensors []SensorReading) *float64 {
+	for i := range sensors {
+		n := strings.ToLower(sensors[i].Name)
+		if strings.Contains(n, "pmbpower") || strings.Contains(n, "pmbuspower") || strings.Contains(n, "pmbus power") {
+			if sensors[i].Reading != nil && *sensors[i].Reading > 0 {
+				v := *sensors[i].Reading
+				return &v
+			}
+		}
+	}
+	return nil
 }

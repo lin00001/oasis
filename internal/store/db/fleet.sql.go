@@ -265,7 +265,13 @@ SELECT m.id, m.farm_id, m.name, m.host, m.port, m.username, m.host_key, m.group_
        CASE WHEN COALESCE(ms.online, false) THEN '' ELSE COALESCE(ms.offline_reason, 'never_connected') END::text AS offline_reason,
        ms.last_heartbeat_at, ms.agent_version, ms.boot_id,
        COALESCE(ms.last_event_seq, 0)::bigint AS last_event_seq,
-       ms.hardware, ms.system, ms.mining, ms.power, ms.sensors,
+       ms.hardware,
+       CASE WHEN ms.system IS NULL OR (ms.system ? 'cpu_temp_c') THEN ms.system
+            ELSE ms.system || jsonb_build_object('cpu_temp_c',
+                 (SELECT max((it->>'reading')::float)
+                  FROM jsonb_array_elements(COALESCE(ms.sensors->'items','[]'::jsonb)) it
+                  WHERE it->>'kind' = 'temp' AND (it->>'reading')::float > 0))
+       END AS system, ms.mining, ms.power, ms.sensors,
        COALESCE(ms.sensor_count, 0)::int AS sensor_count,
        ms.system_observed_at, ms.mining_observed_at, ms.power_observed_at, ms.sensors_observed_at,
        ms.last_error, ms.last_error_at, ms.updated_at AS status_updated_at
@@ -379,7 +385,13 @@ SELECT m.id, m.farm_id, m.name, m.host, m.port, m.username, m.host_key, m.group_
        CASE WHEN COALESCE(ms.online, false) THEN '' ELSE COALESCE(ms.offline_reason, 'never_connected') END::text AS offline_reason,
        ms.last_heartbeat_at, ms.agent_version, ms.boot_id,
        COALESCE(ms.last_event_seq, 0)::bigint AS last_event_seq,
-       ms.hardware, ms.system, ms.mining, ms.power,
+       ms.hardware,
+       CASE WHEN ms.system IS NULL OR (ms.system ? 'cpu_temp_c') THEN ms.system
+            ELSE ms.system || jsonb_build_object('cpu_temp_c',
+                 (SELECT max((it->>'reading')::float)
+                  FROM jsonb_array_elements(COALESCE(ms.sensors->'items','[]'::jsonb)) it
+                  WHERE it->>'kind' = 'temp' AND (it->>'reading')::float > 0))
+       END AS system, ms.mining, ms.power,
        COALESCE(ms.sensor_count, 0)::int AS sensor_count,
        ms.system_observed_at, ms.mining_observed_at, ms.power_observed_at, ms.sensors_observed_at,
        ms.last_error, ms.last_error_at, ms.updated_at AS status_updated_at
@@ -684,7 +696,13 @@ SELECT m.id, m.farm_id, m.name, m.host, m.port, m.username, m.host_key, m.group_
        CASE WHEN COALESCE(ms.online, false) THEN '' ELSE COALESCE(ms.offline_reason, 'never_connected') END::text AS offline_reason,
        ms.last_heartbeat_at, ms.agent_version, ms.boot_id,
        COALESCE(ms.last_event_seq, 0)::bigint AS last_event_seq,
-       ms.hardware, ms.system, ms.mining, ms.power,
+       ms.hardware,
+       CASE WHEN ms.system IS NULL OR (ms.system ? 'cpu_temp_c') THEN ms.system
+            ELSE ms.system || jsonb_build_object('cpu_temp_c',
+                 (SELECT max((it->>'reading')::float)
+                  FROM jsonb_array_elements(COALESCE(ms.sensors->'items','[]'::jsonb)) it
+                  WHERE it->>'kind' = 'temp' AND (it->>'reading')::float > 0))
+       END AS system, ms.mining, ms.power,
        COALESCE(ms.sensor_count, 0)::int AS sensor_count,
        ms.system_observed_at, ms.mining_observed_at, ms.power_observed_at, ms.sensors_observed_at,
        ms.last_error, ms.last_error_at, ms.updated_at AS status_updated_at

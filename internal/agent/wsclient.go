@@ -495,6 +495,12 @@ func (c *Client) runOnce(parentCtx context.Context) (bool, error) {
 			sysM := c.sys.Collect()
 			c.sup.UpdateHiveGPUStats(sysM.GPUs)
 			minM := c.sup.CollectMetrics(sessCtx)
+			if ext := externalXmrigMetrics(sessCtx); len(ext) > 0 {
+				for i := range ext {
+					ext[i].BootID = c.sys.BootID()
+				}
+				minM = append(minM, ext...)
+			}
 			if len(sysM.Software) > 0 {
 				managedByPID := make(map[int]string)
 				for _, st := range c.sup.InstanceStates() {

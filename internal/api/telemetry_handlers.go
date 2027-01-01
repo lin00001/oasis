@@ -439,7 +439,7 @@ func (s *server) overlayLiveTelemetry(items []fleet.MachineView) {
 			continue
 		}
 		if len(snap.System) > 0 && (items[i].Status.SystemObservedAt == nil || snap.SystemObservedAt.After(*items[i].Status.SystemObservedAt)) {
-			items[i].Status.System = snap.System
+			items[i].Status.System = withLiveTempFallback(snap.System, items[i].Status.System)
 			t := snap.SystemObservedAt
 			items[i].Status.SystemObservedAt = &t
 		}
@@ -844,6 +844,7 @@ func (s *server) registerTelemetryRoutes(api huma.API) {
 	})
 }
 
+
 type histMiningInst struct {
 	Instance string `json:"instance"`
 	Stats    *struct {
@@ -1247,4 +1248,33 @@ func (s *server) computeFleetHistory(ctx context.Context, farmID, reqCoin string
 		}
 	}
 	return body, nil
+}
+
+// withLiveTempFallback keeps cpu_temp_c from the DB-derived system snapshot when
+// the live telemetry sample does not carry it (e.g. Windows agents).
+func withLiveTempFallback(live, prev json.RawMessage) json.RawMessage {
+	if len(live) == 0 {
+		return prev
+	}
+	var lm, pm map[string]any
+	if json.Unmarshal(live, &lm) != nil || lm == nil {
+		return live
+	}
+	if v, ok := lm["cpu_temp_c"]; ok && v != nil {
+		return live
+	}
+	if len(prev) == 0 || json.Unmarshal(prev, &pm) != nil {
+		return live
+	}
+	v, ok := pm["cpu_temp_c"]
+	if !ok || v == nil {
+		return live
+	}
+	lm["cpu_temp_c"] = v
+	out, err := json.Marshal(lm)
+	if err != nil {
+		return live
+	}
+	return out
+
 }

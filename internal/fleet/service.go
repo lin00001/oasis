@@ -300,7 +300,7 @@ func (s *Service) GetMachineSummary(ctx context.Context, machineID string) (Mach
 		return MachineView{}, domain.NewError(domain.ErrNotFound, "machine not found")
 	}
 	var (
-		row MachineWithStatusRecord
+		row  MachineWithStatusRecord
 		err2 error
 	)
 	if sr, ok := s.repo.(SummaryRepository); ok {
@@ -784,19 +784,19 @@ func toMachineView(r MachineWithStatusRecord) MachineView {
 		Version:       r.Version,
 		CreatedAt:     r.CreatedAt,
 		Status: MachineStatusView{
-			Online:            r.Online,
-			LastOnlineAt:      r.LastOnlineAt,
-			OfflineSince:      r.OfflineSince,
-			OfflineReason:     r.OfflineReason,
-			LastHeartbeatAt:   r.LastHeartbeatAt,
-			AgentVersion:      r.AgentVersion,
-			BootID:            r.BootID,
-			LastEventSeq:      r.LastEventSeq,
-			Hardware:          r.Hardware,
-			System:            r.System,
-			Mining:            r.Mining,
-			Power:             r.Power,
-			Sensors:           r.Sensors,
+			Online:          r.Online,
+			LastOnlineAt:    r.LastOnlineAt,
+			OfflineSince:    r.OfflineSince,
+			OfflineReason:   r.OfflineReason,
+			LastHeartbeatAt: r.LastHeartbeatAt,
+			AgentVersion:    r.AgentVersion,
+			BootID:          r.BootID,
+			LastEventSeq:    r.LastEventSeq,
+			Hardware:        r.Hardware,
+			System:          withBmcTempFallback(r.System, r.Sensors),
+			Mining:          r.Mining,
+			Power:           r.Power,
+			Sensors:         r.Sensors,
 			SensorCount: func() int {
 				if r.SensorCount > 0 {
 					return r.SensorCount
@@ -841,4 +841,45 @@ func errCodeOr(err error, fallback domain.ErrorCode) domain.ErrorCode {
 		return de.Code
 	}
 	return fallback
+}
+
+// withBmcTempFallback fills system.cpu_temp_c from BMC temperature sensors when the agent does not report it.
+func withBmcTempFallback(sys, sensors json.RawMessage) json.RawMessage {
+	var m map[string]any
+	if len(sys) > 0 {
+		_ = json.Unmarshal(sys, &m)
+	}
+	if m == nil {
+		m = map[string]any{}
+	}
+	if v, ok := m["cpu_temp_c"]; ok && v != nil {
+		return sys
+	}
+	var wrap struct {
+		Items []struct {
+			Kind    string   `json:"kind"`
+			Reading *float64 `json:"reading"`
+		} `json:"items"`
+	}
+	if len(sensors) == 0 || json.Unmarshal(sensors, &wrap) != nil {
+		return sys
+	}
+	var best float64
+	for _, it := range wrap.Items {
+		if it.Kind != "temp" || it.Reading == nil || *it.Reading <= 0 {
+			continue
+		}
+		if *it.Reading > best {
+			best = *it.Reading
+		}
+	}
+	if best <= 0 {
+		return sys
+	}
+	m["cpu_temp_c"] = best
+	out, err := json.Marshal(m)
+	if err != nil {
+		return sys
+	}
+	return out
 }
